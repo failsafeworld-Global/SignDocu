@@ -1,0 +1,259 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { Download, Eraser, FileSignature, ShieldCheck } from 'lucide-react';
+
+function downloadFile(filename, content, type = 'application/json') {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function SignaturePad({ onChange }) {
+  const canvasRef = useRef(null);
+  const [drawing, setDrawing] = useState(false);
+
+  const getPoint = (e) => {
+    const canvas = canvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  };
+
+  const startDrawing = (e) => {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    const { x, y } = getPoint(e);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    setDrawing(true);
+  };
+
+  const draw = (e) => {
+    if (!drawing) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    const { x, y } = getPoint(e);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    onChange(canvas.toDataURL('image/png'));
+  };
+
+  const stopDrawing = () => {
+    setDrawing(false);
+  };
+
+  const clear = () => {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    onChange('');
+  };
+
+  return (
+    <div className="space-y-3">
+      <canvas
+        ref={canvasRef}
+        width={700}
+        height={180}
+        className="w-full rounded-2xl border bg-white touch-none"
+        onMouseDown={startDrawing}
+        onMouseMove={draw}
+        onMouseUp={stopDrawing}
+        onMouseLeave={stopDrawing}
+        onTouchStart={startDrawing}
+        onTouchMove={draw}
+        onTouchEnd={stopDrawing}
+      />
+      <Button variant="outline" onClick={clear} className="rounded-2xl">
+        <Eraser className="mr-2 h-4 w-4" /> Clear signature
+      </Button>
+    </div>
+  );
+}
+
+export default function SimpleESignMVP() {
+  const [documentTitle, setDocumentTitle] = useState('Founder NDA');
+  const [partyName, setPartyName] = useState('');
+  const [partyEmail, setPartyEmail] = useState('');
+  const [documentText, setDocumentText] = useState(`MUTUAL NON-DISCLOSURE AGREEMENT\n\nThis is a simple startup MVP example. Replace this text with your actual agreement terms before using it.\n\n1. Confidential Information. The parties may exchange confidential information for evaluation purposes.\n2. Use Restriction. Recipient will use confidential information only for the agreed purpose.\n3. Non-Disclosure. Recipient will not disclose confidential information except as permitted by the agreement.\n4. Return / Deletion. Upon request, recipient will return or destroy confidential information, subject to legal retention obligations.`);
+  const [consent, setConsent] = useState(false);
+  const [intent, setIntent] = useState(false);
+  const [signatureDataUrl, setSignatureDataUrl] = useState('');
+  const [signedRecord, setSignedRecord] = useState(null);
+
+  const canSign = useMemo(() => {
+    return (
+      documentTitle.trim() &&
+      partyName.trim() &&
+      partyEmail.trim() &&
+      documentText.trim() &&
+      consent &&
+      intent &&
+      signatureDataUrl
+    );
+  }, [documentTitle, partyName, partyEmail, documentText, consent, intent, signatureDataUrl]);
+
+  const signDocument = async () => {
+    const timestamp = new Date().toISOString();
+    const auditRecord = {
+      documentTitle,
+      signer: {
+        name: partyName,
+        email: partyEmail,
+      },
+      consentToElectronicRecords: consent,
+      intentToSign: intent,
+      signedAtISO: timestamp,
+      userAgent: navigator.userAgent,
+      language: navigator.language,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      signatureImage: signatureDataUrl,
+      documentText,
+      auditVersion: 'MVP-1.0',
+    };
+    setSignedRecord(auditRecord);
+  };
+
+  const downloadAuditJson = () => {
+    if (!signedRecord) return;
+    downloadFile(
+      `${documentTitle.replace(/\s+/g, '_').toLowerCase()}_audit_record.json`,
+      JSON.stringify(signedRecord, null, 2)
+    );
+  };
+
+  const downloadAgreementTxt = () => {
+    const content = `${documentTitle}\n\n${documentText}\n\nSigner: ${partyName}\nEmail: ${partyEmail}\nSigned At: ${signedRecord?.signedAtISO || 'Not signed'}\n`;
+    downloadFile(
+      `${documentTitle.replace(/\s+/g, '_').toLowerCase()}_agreement.txt`,
+      content,
+      'text/plain;charset=utf-8'
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-6 md:p-10">
+      <div className="mx-auto grid max-w-7xl gap-6 lg:grid-cols-2">
+        <Card className="rounded-3xl shadow-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-3 text-2xl">
+              <FileSignature className="h-6 w-6" /> Simple E-Sign MVP
+            </CardTitle>
+            <p className="text-sm text-slate-600">
+              A lightweight signature flow for internal testing and early startup use. This is a product prototype, not a legal-compliance guarantee.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="space-y-2">
+              <Label>Document title</Label>
+              <Input value={documentTitle} onChange={(e) => setDocumentTitle(e.target.value)} className="rounded-2xl" />
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label>Signer full name</Label>
+                <Input value={partyName} onChange={(e) => setPartyName(e.target.value)} className="rounded-2xl" />
+              </div>
+              <div className="space-y-2">
+                <Label>Signer email</Label>
+                <Input value={partyEmail} onChange={(e) => setPartyEmail(e.target.value)} className="rounded-2xl" type="email" />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Agreement text</Label>
+              <Textarea
+                value={documentText}
+                onChange={(e) => setDocumentText(e.target.value)}
+                className="min-h-[280px] rounded-2xl"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Draw signature</Label>
+              <SignaturePad onChange={setSignatureDataUrl} />
+            </div>
+
+            <div className="space-y-4 rounded-2xl border p-4">
+              <div className="flex items-start gap-3">
+                <Checkbox checked={consent} onCheckedChange={(checked) => setConsent(Boolean(checked))} id="consent" />
+                <Label htmlFor="consent" className="leading-6">
+                  I consent to use electronic records and signatures for this transaction.
+                </Label>
+              </div>
+              <div className="flex items-start gap-3">
+                <Checkbox checked={intent} onCheckedChange={(checked) => setIntent(Boolean(checked))} id="intent" />
+                <Label htmlFor="intent" className="leading-6">
+                  I intend for this signature to represent my acceptance of this document.
+                </Label>
+              </div>
+            </div>
+
+            <Button onClick={signDocument} disabled={!canSign} className="w-full rounded-2xl py-6 text-base">
+              Sign document
+            </Button>
+          </CardContent>
+        </Card>
+
+        <div className="space-y-6">
+          <Card className="rounded-3xl shadow-sm">
+            <CardHeader>
+              <CardTitle className="text-xl">Live document preview</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="rounded-2xl border bg-white p-5">
+                <h2 className="mb-4 text-xl font-semibold">{documentTitle || 'Untitled document'}</h2>
+                <pre className="whitespace-pre-wrap font-sans text-sm leading-6 text-slate-700">{documentText}</pre>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-3xl shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-xl">
+                <ShieldCheck className="h-5 w-5" /> Audit record
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!signedRecord ? (
+                <p className="text-sm text-slate-600">No signature recorded yet.</p>
+              ) : (
+                <>
+                  <div className="grid gap-3 rounded-2xl border p-4 text-sm">
+                    <div><span className="font-medium">Signer:</span> {signedRecord.signer.name}</div>
+                    <div><span className="font-medium">Email:</span> {signedRecord.signer.email}</div>
+                    <div><span className="font-medium">Signed at:</span> {signedRecord.signedAtISO}</div>
+                    <div><span className="font-medium">Time zone:</span> {signedRecord.timeZone}</div>
+                    <div><span className="font-medium">Consent captured:</span> {String(signedRecord.consentToElectronicRecords)}</div>
+                    <div><span className="font-medium">Intent captured:</span> {String(signedRecord.intentToSign)}</div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-3">
+                    <Button onClick={downloadAuditJson} variant="outline" className="rounded-2xl">
+                      <Download className="mr-2 h-4 w-4" /> Download audit JSON
+                    </Button>
+                    <Button onClick={downloadAgreementTxt} variant="outline" className="rounded-2xl">
+                      <Download className="mr-2 h-4 w-4" /> Download agreement TXT
+                    </Button>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
